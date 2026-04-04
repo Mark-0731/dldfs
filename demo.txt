@@ -1,0 +1,3 @@
+https://proof.ovh.net/files/10Mb.dat
+http://speedtest.tele2.net/50MB.zip
+http://speedtest.tele2.net/100MB.zip
