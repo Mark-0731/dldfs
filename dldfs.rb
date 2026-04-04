@@ -18,14 +18,13 @@ class Dldfs < Formula
   end
 
   def install
-    # Find the binary inside the tarball
-    binary_name = Dir["*"].find { |f| f.start_with?("dldfs_") || f == "dldfs" }
-    raise "Binary not found in the tarball!" unless binary_name
+    # Extract the tarball (Homebrew does this automatically)
+    # Find the binary inside the extracted folder
+    binary_path = Dir["dldfs*/*"].find { |f| File.executable?(f) } ||
+                  Dir["*"].find { |f| File.executable?(f) }
 
-    # Make it executable
-    chmod 0755, binary_name
+    raise "Binary not found in the tarball!" unless binary_path
 
-    # Install it and rename to dldfs
-    bin.install binary_name => "dldfs"
+    bin.install binary_path => "dldfs"
   end
 end
