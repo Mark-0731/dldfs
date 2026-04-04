@@ -18,11 +18,11 @@ class Dldfs < Formula
   end
 
   def install
-    # Determine the actual binary name in the tar.gz
-    binary_name = Dir["*"].find { |f| f.start_with?("dldfs_") || f == "dldfs" }
-    raise "Binary not found in the tarball!" unless binary_name
+  # Find the actual binary inside the tarball
+  binary_name = Dir["*"].find { |f| f.start_with?("dldfs_") || f == "dldfs" }
+  raise "Binary not found in the tarball!" unless binary_name
 
-    # Install and rename it to `dldfs`
-    bin.install binary_name => "dldfs"
+  # Install and rename it to `dldfs`
+  bin.install binary_name => "dldfs"
   end
 end
