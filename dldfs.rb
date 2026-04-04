@@ -18,18 +18,11 @@ class Dldfs < Formula
   end
 
   def install
-  # Detect the OS/CPU binary
-  binary_name = if OS.mac? && Hardware::CPU.intel?
-                  "dldfs_darwin_amd64"
-                elsif OS.mac? && Hardware::CPU.arm?
-                  "dldfs_darwin_arm64"
-                elsif OS.linux? && Hardware::CPU.intel?
-                  "dldfs_linux_amd64"
-                elsif OS.linux? && Hardware::CPU.arm?
-                  "dldfs_linux_arm64"
-                end
+    # Determine the actual binary name in the tar.gz
+    binary_name = Dir["*"].find { |f| f.start_with?("dldfs_") || f == "dldfs" }
+    raise "Binary not found in the tarball!" unless binary_name
 
-  # Install and rename to `dldfs`
-  bin.install "release/#{binary_name}" => "dldfs"
-end
+    # Install and rename it to `dldfs`
+    bin.install binary_name => "dldfs"
+  end
 end
