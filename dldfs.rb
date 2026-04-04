@@ -18,6 +18,9 @@ class Dldfs < Formula
   end
 
   def install
+    # Extract the tar.gz
+    system "tar", "-xzf", cached_download, "-C", buildpath
+    # Install the binary
     bin.install "dldfs"
   end
 end
