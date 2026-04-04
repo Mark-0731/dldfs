@@ -18,17 +18,7 @@ class Dldfs < Formula
   end
 
   def install
-    # Determine binary name based on OS/CPU at install time
-    binary_name = if OS.mac? && Hardware::CPU.intel?
-      "dldfs_darwin_amd64"
-    elsif OS.mac? && Hardware::CPU.arm?
-      "dldfs_darwin_arm64"
-    elsif OS.linux? && Hardware::CPU.intel?
-      "dldfs_linux_amd64"
-    elsif OS.linux? && Hardware::CPU.arm?
-      "dldfs_linux_arm64"
-    end
-
-    bin.install binary_name => "dldfs"
+    # Rename the extracted binary to "dldfs" and install in Homebrew bin
+    bin.install Dir["*"].first => "dldfs"
   end
 end
