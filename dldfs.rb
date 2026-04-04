@@ -1,7 +1,7 @@
 class Dldfs < Formula
   desc "Blazing-fast multi-connection downloader"
   homepage "https://github.com/Mark-0731/dldfs-cli"
-  version "1.0.0"
+  version "1.0.1"
 
   if OS.mac? && Hardware::CPU.intel?
     url "https://github.com/Mark-0731/homebrew-dldfs/raw/main/release/dldfs_darwin_amd64.tar.gz"
