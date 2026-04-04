@@ -18,9 +18,7 @@ class Dldfs < Formula
   end
 
   def install
-    # Extract the tar.gz
-    system "tar", "-xzf", cached_download, "-C", buildpath
-    # Install the binary
-    bin.install "dldfs"
+    # Rename the binary to "dldfs" during installation
+    bin.install "#{OS::NAME == :mac ? "dldfs_darwin_#{Hardware::CPU.arch}" : "dldfs_linux_#{Hardware::CPU.arch}"}" => "dldfs"
   end
 end
