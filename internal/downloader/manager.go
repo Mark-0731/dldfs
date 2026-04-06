@@ -11,7 +11,7 @@ import (
 	"syscall"
 	"time"
 
-	"dowload/internal/utils"
+	"github.com/Mark-0731/homebrew-dldfs/internal/utils"
 
 	"github.com/vbauerster/mpb/v8"
 )

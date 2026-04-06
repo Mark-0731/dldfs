@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"os"
 
-	"dowload/internal/downloader"
-	"dowload/internal/utils"
+	"github.com/Mark-0731/homebrew-dldfs/internal/downloader"
+	"github.com/Mark-0731/homebrew-dldfs/internal/utils"
 
 	"github.com/spf13/cobra"
 )

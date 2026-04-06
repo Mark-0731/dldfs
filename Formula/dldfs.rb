@@ -5,6 +5,8 @@ class Dldfs < Formula
   sha256 "1172f591f367ea582b79cd63f69536b5cca7d017befd3934b4e55166cd382b3b"
   license "MIT"
 
+  # Bottles will be built by Homebrew CI after merge
+  # Users won't need Go installed when using bottles
   depends_on "go" => :build
 
   def install

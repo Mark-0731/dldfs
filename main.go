@@ -1,7 +1,7 @@
 package main
 
 import (
-	"dowload/cmd"
+	"github.com/Mark-0731/homebrew-dldfs/cmd"
 )
 
 func main() {
