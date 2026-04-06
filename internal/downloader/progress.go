@@ -14,26 +14,26 @@ func NewProgressContainer() *mpb.Progress {
 	)
 }
 
-// AddFileBar creates a multi-progress bar for a file download.
+// AddFileBar creates a multi-progress bar for a file download with enhanced decorators.
 // totalBytes is the total file size. name is the display name for the bar.
 func AddFileBar(p *mpb.Progress, name string, totalBytes int64) *mpb.Bar {
 	// Truncate long filenames
 	displayName := name
-	if len(displayName) > 35 {
-		displayName = displayName[:15] + "…" + displayName[len(displayName)-19:]
+	if len(displayName) > 30 {
+		displayName = displayName[:12] + "…" + displayName[len(displayName)-17:]
 	}
 
 	return p.AddBar(totalBytes,
 		mpb.PrependDecorators(
-			decor.Name(fmt.Sprintf("%-36s", displayName), decor.WCSyncSpaceR),
+			decor.Name(fmt.Sprintf("%-31s", displayName), decor.WCSyncSpaceR),
 			decor.CountersKibiByte("% .2f / % .2f", decor.WCSyncSpace),
 		),
 		mpb.AppendDecorators(
-			decor.Percentage(decor.WC{W: 6}),
-			decor.Name(" | "),
+			decor.NewPercentage("%.1f%%", decor.WCSyncSpace),
+			decor.Name(" │ "),
 			decor.AverageSpeed(decor.SizeB1024(0), "% .2f", decor.WCSyncSpace),
-			decor.Name(" | ETA: "),
-			decor.AverageETA(decor.ET_STYLE_MMSS, decor.WCSyncSpace),
+			decor.Name(" │ ETA: "),
+			decor.AverageETA(decor.ET_STYLE_GO, decor.WCSyncSpace),
 		),
 		mpb.BarFillerClearOnComplete(),
 	)

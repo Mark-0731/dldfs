@@ -21,13 +21,19 @@ var InsecureHTTPClient = &http.Client{
 		DialContext: (&net.Dialer{
 			Timeout:   30 * time.Second,
 			KeepAlive: 30 * time.Second,
+			DualStack: true, // Enable IPv4 and IPv6
 		}).DialContext,
-		MaxIdleConns:          100,
-		MaxIdleConnsPerHost:   10,
+		MaxIdleConns:          500,
+		MaxIdleConnsPerHost:   100,
+		MaxConnsPerHost:       0, // unlimited
 		IdleConnTimeout:       90 * time.Second,
 		TLSHandshakeTimeout:   10 * time.Second,
 		ResponseHeaderTimeout: 30 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		ForceAttemptHTTP2:     true, // Enable HTTP/2
+		DisableCompression:    false,
 	},
+	Timeout: 0, // No timeout for downloads
 }
 
 // SetBrowserHeaders adds browser-like headers to a request to avoid 403 blocks.

@@ -3,8 +3,10 @@ package downloader
 import (
 	"context"
 	"fmt"
+	"math/rand"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -16,12 +18,14 @@ import (
 
 // Config holds all download configuration from CLI flags.
 type Config struct {
-	MaxConn    int
-	SpeedLimit int64 // bytes per second per connection, 0 = unlimited
-	OutputDir  string
-	Resume     bool
-	MaxFiles   int
-	Retries    int
+	MaxConn      int
+	SpeedLimit   int64 // bytes per second per file, 0 = unlimited
+	OutputDir    string
+	Resume       bool
+	MaxFiles     int
+	Retries      int
+	UseDirectIO  bool // Use WriteAt instead of part files
+	AdaptiveMode bool // Dynamically adjust chunk count
 }
 
 // Manager orchestrates downloading multiple files concurrently.
@@ -110,6 +114,7 @@ func (m *Manager) Run(urls []string) error {
 // downloadFile handles downloading a single URL with chunking, retries, and resume.
 func (m *Manager) downloadFile(rawURL string) error {
 	filename := utils.SanitizeFilename(rawURL)
+	filePath := filepath.Join(m.cfg.OutputDir, filename)
 
 	// Check for existing metadata (resume)
 	var meta *DownloadMeta
@@ -134,7 +139,12 @@ func (m *Manager) downloadFile(rawURL string) error {
 	if meta == nil {
 		chunkCount := 1
 		if rangeSupported {
-			chunkCount = m.cfg.MaxConn
+			// Dynamic chunk count based on file size or user config
+			if m.cfg.MaxConn > 0 {
+				chunkCount = m.cfg.MaxConn
+			} else {
+				chunkCount = calculateChunkCount(totalSize)
+			}
 		}
 		meta = &DownloadMeta{
 			URL:             rawURL,
@@ -169,6 +179,122 @@ func (m *Manager) downloadFile(rawURL string) error {
 		return nil
 	}
 
+	// Use direct WriteAt mode if enabled and file size is known
+	if m.cfg.UseDirectIO && totalSize > 0 {
+		return m.downloadFileDirect(rawURL, filename, filePath, meta, bar, fileLimiter)
+	}
+
+	// Traditional part-file mode
+	return m.downloadFilePartMode(rawURL, filename, meta, bar, fileLimiter)
+}
+
+// downloadFileDirect uses WriteAt to write chunks directly to the final file.
+func (m *Manager) downloadFileDirect(rawURL, filename, filePath string, meta *DownloadMeta, bar *mpb.Bar, fileLimiter *utils.RateLimiter) error {
+	// Check if file already exists and is complete
+	if info, err := os.Stat(filePath); err == nil && info.Size() == meta.TotalSize {
+		fmt.Fprintf(os.Stderr, "✓ %s: already complete\n", filename)
+		bar.SetTotal(meta.TotalSize, true)
+		DeleteMeta(m.cfg.OutputDir, filename)
+		return nil
+	}
+
+	// Create or open file
+	file, err := os.OpenFile(filePath, os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		bar.Abort(true)
+		return fmt.Errorf("create file: %w", err)
+	}
+	defer file.Close()
+
+	// Preallocate file space
+	if err := file.Truncate(meta.TotalSize); err != nil {
+		bar.Abort(true)
+		return fmt.Errorf("preallocate file: %w", err)
+	}
+
+	// Calculate chunks
+	chunks := splitIntoChunks(meta.TotalSize, meta.ChunkCount)
+
+	// Save initial metadata
+	m.metaMu.Lock()
+	if err := SaveMeta(m.cfg.OutputDir, meta); err != nil {
+		m.metaMu.Unlock()
+		bar.Abort(true)
+		return fmt.Errorf("save metadata: %w", err)
+	}
+	m.metaMu.Unlock()
+
+	// Download chunks concurrently with direct WriteAt
+	var chunkWg sync.WaitGroup
+	var progressMu sync.Mutex
+	chunkErrs := make([]error, meta.ChunkCount)
+
+	for i, chunk := range chunks {
+		if meta.ChunksCompleted[i] {
+			// Already completed from a previous run — update bar
+			chunkSize := chunk.End - chunk.Start + 1
+			bar.IncrBy(int(chunkSize))
+			continue
+		}
+
+		chunkWg.Add(1)
+		go func(idx int, c ChunkInfo) {
+			defer chunkWg.Done()
+
+			var lastErr error
+			for attempt := 0; attempt <= m.cfg.Retries; attempt++ {
+				if m.ctx.Err() != nil {
+					chunkErrs[idx] = m.ctx.Err()
+					return
+				}
+
+				if attempt > 0 {
+					// Exponential backoff with jitter
+					baseWait := time.Duration(attempt*attempt) * 500 * time.Millisecond
+					jitter := time.Duration(rand.Int63n(int64(baseWait / 2)))
+					wait := baseWait + jitter
+
+					select {
+					case <-time.After(wait):
+					case <-m.ctx.Done():
+						chunkErrs[idx] = m.ctx.Err()
+						return
+					}
+				}
+
+				err := DownloadChunkDirect(m.ctx, rawURL, c, file, fileLimiter, bar, &progressMu)
+				if err == nil {
+					// Mark chunk complete
+					m.metaMu.Lock()
+					meta.ChunksCompleted[idx] = true
+					_ = SaveMeta(m.cfg.OutputDir, meta)
+					m.metaMu.Unlock()
+					return
+				}
+				lastErr = err
+			}
+			chunkErrs[idx] = fmt.Errorf("chunk %d failed after %d retries: %w", idx, m.cfg.Retries, lastErr)
+		}(i, chunk)
+	}
+
+	chunkWg.Wait()
+
+	// Check for chunk errors
+	for _, e := range chunkErrs {
+		if e != nil {
+			bar.Abort(true)
+			return e
+		}
+	}
+
+	// All chunks complete
+	bar.SetTotal(bar.Current(), true)
+	DeleteMeta(m.cfg.OutputDir, filename)
+	return nil
+}
+
+// downloadFilePartMode uses traditional .part file merging.
+func (m *Manager) downloadFilePartMode(rawURL, filename string, meta *DownloadMeta, bar *mpb.Bar, fileLimiter *utils.RateLimiter) error {
 	// Calculate chunks
 	chunks := splitIntoChunks(meta.TotalSize, meta.ChunkCount)
 
@@ -205,8 +331,11 @@ func (m *Manager) downloadFile(rawURL string) error {
 				}
 
 				if attempt > 0 {
-					// Exponential backoff
-					wait := time.Duration(attempt*attempt) * 500 * time.Millisecond
+					// Exponential backoff with jitter
+					baseWait := time.Duration(attempt*attempt) * 500 * time.Millisecond
+					jitter := time.Duration(rand.Int63n(int64(baseWait / 2)))
+					wait := baseWait + jitter
+
 					select {
 					case <-time.After(wait):
 					case <-m.ctx.Done():
@@ -247,7 +376,26 @@ func (m *Manager) downloadFile(rawURL string) error {
 	}
 
 	bar.SetTotal(bar.Current(), true)
+	DeleteMeta(m.cfg.OutputDir, filename)
 	return nil
+}
+
+// calculateChunkCount determines optimal chunk count based on file size.
+// <10MB → 4 connections
+// <100MB → 8 connections
+// >=100MB → 16 connections
+func calculateChunkCount(totalSize int64) int {
+	const (
+		MB10  = 10 * 1024 * 1024
+		MB100 = 100 * 1024 * 1024
+	)
+
+	if totalSize < MB10 {
+		return 4
+	} else if totalSize < MB100 {
+		return 8
+	}
+	return 16
 }
 
 // splitIntoChunks divides totalSize bytes into n roughly-equal chunks.

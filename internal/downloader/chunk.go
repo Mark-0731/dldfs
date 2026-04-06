@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"sync"
 
 	"dowload/internal/utils"
 
@@ -23,6 +24,78 @@ type ChunkInfo struct {
 // partFilePath returns the path to a chunk's temporary file.
 func partFilePath(outputDir, filename string, index int) string {
 	return filepath.Join(outputDir, fmt.Sprintf("%s.part%d", filename, index))
+}
+
+// DownloadChunkDirect downloads a chunk directly to the target file using WriteAt.
+// This eliminates the need for merging and improves performance.
+func DownloadChunkDirect(ctx context.Context, url string, chunk ChunkInfo, file *os.File, fileLimiter *utils.RateLimiter, bar *mpb.Bar, progressMu *sync.Mutex) error {
+	// Build HTTP request with Range header
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return fmt.Errorf("create request: %w", err)
+	}
+	SetBrowserHeaders(req)
+	req.Header.Set("Range", fmt.Sprintf("bytes=%d-%d", chunk.Start, chunk.End))
+
+	resp, err := InsecureHTTPClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("HTTP request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	// Handle retryable HTTP status codes
+	if resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode == http.StatusInternalServerError ||
+		resp.StatusCode == http.StatusServiceUnavailable ||
+		resp.StatusCode == http.StatusBadGateway {
+		return fmt.Errorf("retryable status %d for chunk %d", resp.StatusCode, chunk.Index)
+	}
+
+	if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status %d for chunk %d", resp.StatusCode, chunk.Index)
+	}
+
+	// Wrap with shared file-level rate limiter
+	var reader io.Reader = resp.Body
+	if fileLimiter != nil {
+		reader = fileLimiter.WrapReader(reader)
+	}
+
+	// Use larger buffer for better performance (256KB)
+	buf := make([]byte, 256*1024)
+	offset := chunk.Start
+
+	for {
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		default:
+		}
+
+		n, readErr := reader.Read(buf)
+		if n > 0 {
+			// Write directly to file at specific offset
+			if _, writeErr := file.WriteAt(buf[:n], offset); writeErr != nil {
+				return fmt.Errorf("write to file: %w", writeErr)
+			}
+			offset += int64(n)
+
+			// Update progress bar (thread-safe)
+			if bar != nil {
+				progressMu.Lock()
+				bar.IncrBy(n)
+				progressMu.Unlock()
+			}
+		}
+		if readErr != nil {
+			if readErr == io.EOF {
+				break
+			}
+			return fmt.Errorf("read response: %w", readErr)
+		}
+	}
+
+	return nil
 }
 
 // DownloadChunk downloads a single byte-range chunk of a file.
@@ -69,6 +142,14 @@ func DownloadChunk(ctx context.Context, url string, chunk ChunkInfo, outputDir, 
 	}
 	defer resp.Body.Close()
 
+	// Handle retryable HTTP status codes
+	if resp.StatusCode == http.StatusTooManyRequests ||
+		resp.StatusCode == http.StatusInternalServerError ||
+		resp.StatusCode == http.StatusServiceUnavailable ||
+		resp.StatusCode == http.StatusBadGateway {
+		return fmt.Errorf("retryable status %d for chunk %d", resp.StatusCode, chunk.Index)
+	}
+
 	if resp.StatusCode != http.StatusPartialContent && resp.StatusCode != http.StatusOK {
 		return fmt.Errorf("unexpected status %d for chunk %d", resp.StatusCode, chunk.Index)
 	}
@@ -95,8 +176,8 @@ func DownloadChunk(ctx context.Context, url string, chunk ChunkInfo, outputDir, 
 		reader = fileLimiter.WrapReader(reader)
 	}
 
-	// Read and write with progress reporting
-	buf := make([]byte, 32*1024) // 32KB buffer
+	// Read and write with progress reporting (256KB buffer)
+	buf := make([]byte, 256*1024)
 	for {
 		select {
 		case <-ctx.Done():
@@ -156,7 +237,7 @@ func DownloadSingleStream(ctx context.Context, url, outputDir, filename string, 
 		reader = fileLimiter.WrapReader(reader)
 	}
 
-	buf := make([]byte, 32*1024)
+	buf := make([]byte, 256*1024) // 256KB buffer for optimal performance
 	for {
 		select {
 		case <-ctx.Done():

@@ -1,20 +1,20 @@
 class Dldfs < Formula
   desc "Blazing-fast multi-connection downloader"
   homepage "https://github.com/Mark-0731/dldfs-cli"
-  version "1.0.1"
+  version "1.0.2"
 
   if OS.mac? && Hardware::CPU.intel?
     url "https://github.com/Mark-0731/homebrew-dldfs/raw/main/release/dldfs_darwin_amd64.tar.gz"
-    sha256 "ebc380940f37c3d7ce82e5f11b278c21c61f26c31a5599278fe65398bd5f6f1e"
+    sha256 "6227033651bf84fd36dab629fb91ecb3653bf53200588fd932174b11fe1777c3"
   elsif OS.mac? && Hardware::CPU.arm?
     url "https://github.com/Mark-0731/homebrew-dldfs/raw/main/release/dldfs_darwin_arm64.tar.gz"
-    sha256 "efe1f6a60e11d2a398e0c8f4e31223338bb399a5c7b6ef57c175bad37c3a76d2"
+    sha256 "887362324b11dbbecf2696cb8d31de798dbf0043e62c9168b24dcac00606a372"
   elsif OS.linux? && Hardware::CPU.intel?
     url "https://github.com/Mark-0731/homebrew-dldfs/raw/main/release/dldfs_linux_amd64.tar.gz"
-    sha256 "e68b3c8a55d88cb5711cd3339d28c57946f2e2be69a8785ce50f674c300c055d"
+    sha256 "06ab51afc768e7c3d6379913f19ed8206299830491fc7171b839583f6419bee4"
   elsif OS.linux? && Hardware::CPU.arm?
     url "https://github.com/Mark-0731/homebrew-dldfs/raw/main/release/dldfs_linux_arm64.tar.gz"
-    sha256 "c65bb19a2bc645a7309e230addc5a276ca184e7f93a3ae5db7acde35eecfa670"
+    sha256 "cbee574e33261d14b4d5d3b735aee569960e00ba18544ce3b067f058c7480c37"
   end
 
   def install

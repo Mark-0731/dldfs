@@ -11,13 +11,15 @@ import (
 )
 
 var (
-	maxConn   int
-	speed     string
-	urlFile   string
-	outputDir string
-	resume    bool
-	maxFiles  int
-	retries   int
+	maxConn      int
+	speed        string
+	urlFile      string
+	outputDir    string
+	resume       bool
+	maxFiles     int
+	retries      int
+	useDirectIO  bool
+	adaptiveMode bool
 )
 
 var rootCmd = &cobra.Command{
@@ -77,12 +79,14 @@ var rootCmd = &cobra.Command{
 		}
 
 		cfg := downloader.Config{
-			MaxConn:   maxConn,
-			SpeedLimit: speedLimit,
-			OutputDir: outputDir,
-			Resume:    resume,
-			MaxFiles:  maxFiles,
-			Retries:   retries,
+			MaxConn:      maxConn,
+			SpeedLimit:   speedLimit,
+			OutputDir:    outputDir,
+			Resume:       resume,
+			MaxFiles:     maxFiles,
+			Retries:      retries,
+			UseDirectIO:  useDirectIO,
+			AdaptiveMode: adaptiveMode,
 		}
 
 		mgr := downloader.NewManager(cfg)
@@ -91,13 +95,15 @@ var rootCmd = &cobra.Command{
 }
 
 func init() {
-	rootCmd.Flags().IntVar(&maxConn, "max-conn", 4, "Max connections per file")
-	rootCmd.Flags().StringVar(&speed, "speed", "", "Max speed per connection (e.g. 1MB, 500KB)")
+	rootCmd.Flags().IntVar(&maxConn, "max-conn", 0, "Max connections per file (0 = auto: 4-16 based on file size)")
+	rootCmd.Flags().StringVar(&speed, "speed", "", "Max speed limit (e.g. 1MB, 500KB). Empty = unlimited (full speed)")
 	rootCmd.Flags().StringVar(&urlFile, "file", "", "Path to text file containing URLs (one per line)")
 	rootCmd.Flags().StringVar(&outputDir, "output-dir", ".", "Directory to save downloads")
 	rootCmd.Flags().BoolVar(&resume, "resume", true, "Enable resume support")
 	rootCmd.Flags().IntVar(&maxFiles, "max-files", 3, "Max simultaneous file downloads")
 	rootCmd.Flags().IntVar(&retries, "retries", 5, "Max retries per chunk on failure")
+	rootCmd.Flags().BoolVar(&useDirectIO, "direct-io", true, "Use direct WriteAt (faster, no merge needed)")
+	rootCmd.Flags().BoolVar(&adaptiveMode, "adaptive", false, "Dynamically adjust chunk count based on speed")
 }
 
 // Execute runs the root command.
